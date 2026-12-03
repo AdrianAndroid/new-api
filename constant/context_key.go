@@ -7,6 +7,10 @@ const (
 	ContextKeyPromptTokens    ContextKey = "prompt_tokens"
 	ContextKeyEstimatedTokens ContextKey = "estimated_tokens"
 
+	// Lattice 用量统计用：结算后回填，供埋点 defer 读取。
+	ContextKeyCompletionTokens ContextKey = "completion_tokens"
+	ContextKeyActualQuota      ContextKey = "actual_quota"
+
 	ContextKeyOriginalModel    ContextKey = "original_model"
 	ContextKeyRequestStartTime ContextKey = "request_start_time"
 

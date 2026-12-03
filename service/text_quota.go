@@ -467,6 +467,11 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		logger.LogError(ctx, common.LogText("error settling billing: %s", err.Error()))
 	}
 
+	// Lattice：结算完成，把本次真实用量留给埋点 defer 读取（用量统计用）。
+	common.SetContextKey(ctx, constant.ContextKeyPromptTokens, usage.PromptTokens)
+	common.SetContextKey(ctx, constant.ContextKeyCompletionTokens, usage.CompletionTokens)
+	common.SetContextKey(ctx, constant.ContextKeyActualQuota, summary.Quota)
+
 	logModel := summary.ModelName
 	if strings.HasPrefix(logModel, "gpt-4-gizmo") {
 		logModel = "gpt-4-gizmo-*"

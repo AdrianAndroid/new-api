@@ -209,6 +209,21 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.GET("/subscription/epay/notify", controller.SubscriptionEpayNotify)
 		apiRouter.GET("/subscription/epay/return", controller.SubscriptionEpayReturn)
 		apiRouter.POST("/subscription/epay/return", anonymousRequestBodyLimit, controller.SubscriptionEpayReturn)
+		latticeTraceRoute := apiRouter.Group("/lattice/trace")
+		latticeTraceRoute.Use(middleware.RootAuth())
+		{
+			latticeTraceRoute.GET("/config", controller.GetLatticeTraceConfig)
+			latticeTraceRoute.PUT("/config", controller.UpdateLatticeTraceConfig)
+			latticeTraceRoute.GET("/status", controller.GetLatticeTraceStatus)
+			latticeTraceRoute.POST("/probe", controller.ProbeLatticeTrace)
+		}
+
+		// 用量导出：给 shuttle 同步按钮用，校验独立 SyncToken，不走站长鉴权。
+		latticeUsageRoute := apiRouter.Group("/lattice/usage")
+		{
+			latticeUsageRoute.GET("/export", controller.ExportLatticeUsage)
+		}
+
 		optionRoute := apiRouter.Group("/option")
 		optionRoute.Use(middleware.RootAuth())
 		{

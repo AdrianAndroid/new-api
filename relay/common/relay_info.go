@@ -106,6 +106,9 @@ type RelayInfo struct {
 	// aliases never participate in channel selection or upstream routing.
 	BillingModelName string
 
+	// LatticeQuota 用量统计：本次请求实际结算额度，供无 gin.Context 的计费路径回填埋点。
+	LatticeQuota int
+
 	RequestURLPath     string
 	RequestHeaders     map[string]string
 	ShouldIncludeUsage bool

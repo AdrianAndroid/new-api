@@ -380,6 +380,10 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 		logger.LogError(ctx, common.LogText("error settling billing: %s", err.Error()))
 	}
 
+	// Lattice：结算完成，把本次真实用量留给埋点 defer 读取。
+	common.SetContextKey(ctx, constant.ContextKeyCompletionTokens, usage.CompletionTokens)
+	common.SetContextKey(ctx, constant.ContextKeyActualQuota, quota)
+
 	logModel := billingModelName
 	logContent = append(logContent, extraContent...)
 	other := GenerateAudioOtherInfo(ctx, relayInfo, usage, modelRatio, groupRatio,
@@ -438,6 +442,9 @@ func PostConsumeQuota(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQu
 }
 
 func postConsumeQuotaWithResult(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQuota int, sendEmail bool) (result postConsumeQuotaResult, err error) {
+	if relayInfo != nil && quota != 0 {
+		relayInfo.LatticeQuota = quota
+	}
 
 	// 1) Consume from wallet quota OR subscription item
 	if relayInfo != nil && relayInfo.BillingSource == BillingSourceSubscription {

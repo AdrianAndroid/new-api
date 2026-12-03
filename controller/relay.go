@@ -17,6 +17,7 @@ import (
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	pluginruntime "github.com/QuantumNous/new-api/pkg/jsplugin"
+	latticetrace "github.com/QuantumNous/new-api/pkg/latticetrace"
 	perfmetrics "github.com/QuantumNous/new-api/pkg/perf_metrics"
 	"github.com/QuantumNous/new-api/relay"
 	"github.com/QuantumNous/new-api/relay/channel/task/taskcommon"
@@ -162,6 +163,52 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		return
 	}
 	relayInfo.SetRequestPluginIngress(ingressSteps, ingressRecord)
+
+	// Lattice：旁路记录本次转发。异步、无阻塞、失败不影响响应；
+	// LATTICE_TRACE_ENDPOINT 为空时整体 no-op。
+	if latticetrace.Enabled() {
+		// 正文镜像：套一层只读的响应旁路，请求体在收尾时从 BodyStorage 复读一份。
+		// 两者都只截断、不改写，客户端与上游拿到的字节完全不变。
+		var captureWriter *latticetrace.CaptureWriter
+		if on, limit := latticetrace.CaptureSettings(); on && relayFormat != types.RelayFormatOpenAIRealtime && !latticetrace.SkipModel(relayInfo.OriginModelName) {
+			captureWriter = latticetrace.NewCaptureWriter(c.Writer, limit)
+			originalWriter := c.Writer
+			c.Writer = captureWriter
+			defer func() { c.Writer = originalWriter }()
+		}
+		defer func() {
+			span := latticetrace.RelaySpan{
+				RequestID:     relayInfo.RequestId,
+				Model:         relayInfo.OriginModelName,
+				Group:         relayInfo.UsingGroup,
+				TokenID:       relayInfo.TokenId,
+				UserID:        relayInfo.UserId,
+				ChannelID:     relayInfo.ChannelId,
+				ChannelName:   common.GetContextKeyString(c, constant.ContextKeyChannelName),
+				UpstreamModel: relayInfo.UpstreamModelName,
+				IsStream:      relayInfo.IsStream,
+				SessionID:     c.GetHeader("X-Session-Id"),
+				PromptTokens:  common.GetContextKeyInt(c, constant.ContextKeyPromptTokens),
+				OutputTokens:  common.GetContextKeyInt(c, constant.ContextKeyCompletionTokens),
+				Quota:         latticeQuota(c, relayInfo),
+				Start:         relayInfo.StartTime,
+				End:           time.Now(),
+				StatusCode:    http.StatusOK,
+			}
+			if newAPIError != nil {
+				span.StatusCode = newAPIError.StatusCode
+				span.ErrorCode = string(newAPIError.GetErrorCode())
+				span.ErrorMessage = common.LocalLogPreview(newAPIError.Error())
+			}
+			if captureWriter != nil {
+				if on, limit := latticetrace.CaptureSettings(); on {
+					span.RequestBody = latticetrace.Truncate(captureRequestBody(c, limit), limit)
+					span.ResponseBody = latticetrace.Truncate(captureWriter.Body(), limit)
+				}
+			}
+			latticetrace.RecordRelay(span)
+		}()
+	}
 
 	defer func() {
 		recovered := recover()
@@ -1020,4 +1067,18 @@ func decideTaskRetry(c *gin.Context, taskErr *taskdto.TaskError, retryTimes int)
 		return retry
 	}
 	return stop
+}
+
+// latticeQuota 返回本次请求实际结算额度：优先取文本计费写入的 ctx 值（含 0 值），
+// 否则回落到通用计费路径挂在 relayInfo 上的值（embedding / 图像等非 chat 路径）。
+func latticeQuota(c *gin.Context, relayInfo *relaycommon.RelayInfo) int {
+	if v, ok := common.GetContextKey(c, constant.ContextKeyActualQuota); ok && v != nil {
+		if q, ok2 := v.(int); ok2 {
+			return q
+		}
+	}
+	if relayInfo != nil {
+		return relayInfo.LatticeQuota
+	}
+	return 0
 }

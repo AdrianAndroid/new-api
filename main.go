@@ -22,6 +22,7 @@ import (
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/pkg/latticetrace"
 	"github.com/QuantumNous/new-api/oauth"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	perfmetrics "github.com/QuantumNous/new-api/pkg/perf_metrics"
@@ -369,6 +370,8 @@ func InitResources() error {
 		}
 	}
 	model.InitOptionMap()
+	// option 表加载完成后按控制台配置重载埋点（环境变量作兜底）
+	latticetrace.Reload()
 
 	// 清理旧的磁盘缓存文件
 	common.CleanupOldCacheFiles()
