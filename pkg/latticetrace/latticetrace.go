@@ -526,10 +526,22 @@ func buildPayload(s RelaySpan, svc string) ([]byte, error) {
 	addStr("lattice.request_body", s.RequestBody)
 	addStr("lattice.response_body", s.ResponseBody)
 
+	// Langfuse 原生字段：只有这几个键才会被渲染成 Input / Output / 用户 / 会话，
+	// 自定义的 lattice.* 只会当 metadata 折叠显示。
+	if s.UserID > 0 {
+		addStr("user.id", strconv.Itoa(s.UserID))
+	}
+	addStr("langfuse.observation.input", s.RequestBody)
+	addStr("langfuse.observation.output", s.ResponseBody)
+
 	name := "chat"
 	if s.Model != "" {
 		name = "chat " + s.Model
 	}
+	if s.ChannelName != "" {
+		name = name + " @" + s.ChannelName
+	}
+	addStr("langfuse.trace.name", name)
 
 	span := map[string]any{
 		"traceId":           traceID,
